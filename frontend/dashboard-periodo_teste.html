@@ -325,15 +325,29 @@
             <th class="th-azul">SALDO</th>
           </tr>
         </thead>
-        <tbody id="bodyClientes"></tbody>
+
+        <!-- AS LINHAS FICAM NO TBODY -->
+        <tbody>
+          <tr v-for="c in (resultado.clientes || [])" :key="c.cliente">
+            <td>{{ c.cliente || '—' }}</td>
+            <td><input class="masked plan-input" v-model="c.produto" /></td>
+            <td><input class="masked plan-input" type="number" step="0.01" v-model.number="c.plano" /></td>
+            <td class="num">{{ fmt(c.ultimoPeriodo) }}</td>
+            <td class="num">{{ fmt(c.periodoAtual) }}</td>
+            <td class="num">{{ fmt(c.acumulado) }}</td>
+            <td class="num">{{ fmt((Number(c.plano||0) - Number(c.acumulado||0))) }}</td>
+          </tr>
+        </tbody>
+
+        <!-- TOTAIS NO TFOOT -->
         <tfoot>
           <tr class="total-row">
             <td colspan="2">Total:</td>
-            <td class="num" id="cliPlanTotal">0,0</td>
-            <td class="num" id="cliUltTotal">0,0</td>
-            <td class="num" id="cliPerTotal">0,0</td>
-            <td class="num" id="cliAcumTotal">0,0</td>
-            <td class="num" id="cliSaldoTotal">0,0</td>
+            <td class="num">{{ fmt(totalClientes.plano) }}</td>
+            <td class="num">{{ fmt(totalClientes.ultimo) }}</td>
+            <td class="num">{{ fmt(totalClientes.periodo) }}</td>
+            <td class="num">{{ fmt(totalClientes.acumulado) }}</td>
+            <td class="num">{{ fmt(totalClientes.saldo) }}</td>
           </tr>
         </tfoot>
       </table>
@@ -366,7 +380,8 @@ new Vue({
       atual:    { trafegos:0, quantidade:0, peso:0, poroes:[] },
       anterior: { trafegos:0, quantidade:0, peso:0, poroes:[] },
       variacao: { trafegos:0, quantidade:0, peso:0 },
-      janela:   { dataInicio:'', dataFim:'' }
+      janela:   { dataInicio:'', dataFim:'' },
+      clientes: [] 
     }
   },
 
@@ -420,6 +435,21 @@ new Vue({
       const m = Object.create(null);
       (this.resultado?.anterior?.poroes || []).forEach(p => m[String(p.porao)] = Number(p.peso) || 0);
       return m;
+    },
+      totalClientes() {
+      const arr = this.resultado.clientes || [];
+      return arr.reduce((acc, c) => {
+        const plano = Number(c.plano || 0);
+        const ult   = Number(c.ultimoPeriodo || 0);
+        const per   = Number(c.periodoAtual || 0);
+        const acu   = Number(c.acumulado || 0);
+        acc.plano      += plano;
+        acc.ultimo     += ult;
+        acc.periodo    += per;
+        acc.acumulado  += acu;
+        acc.saldo      += (plano - acu);
+        return acc;
+      }, { plano:0, ultimo:0, periodo:0, acumulado:0, saldo:0 });
     }
   },
 
@@ -483,7 +513,15 @@ new Vue({
         janela: {
           dataInicio: obj?.janela?.dataInicio || '',
           dataFim:    obj?.janela?.dataFim || ''
-        }
+        },
+        clientes: A(obj?.clientes).map(c => ({
+          cliente:       c?.cliente || '-',
+          produto:      c?.produto || '-',
+          plano:        Number(c?.plano ?? 0),
+          ultimoPeriodo: Number(c?.ultimoPeriodo ?? 0),
+          periodoAtual:  Number(c?.periodoAtual ?? 0),
+          acumulado:     Number(c?.acumulado ?? 0)
+        }))
       };
     },
 
