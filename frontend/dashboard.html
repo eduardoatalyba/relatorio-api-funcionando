@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f9f9f9;
+      margin: 0;
+      padding: 20px;
+    }
+    .kpi-container {
+      display: flex;
+      gap: 20px;
+      margin-bottom: 30px;
+    }
+    .kpi {
+      background: white;
+      padding: 20px;
+      border-radius: 10px;
+      box-shadow: 0 0 5px rgba(0,0,0,0.1);
+      flex: 1;
+      text-align: center;
+    }
+    .kpi h2 {
+      margin: 0;
+      font-size: 24px;
+      color: #2c3e50;
+    }
+    .kpi p {
+      margin: 5px 0 0;
+      font-size: 16px;
+      color: #888;
+    }
+    canvas {
+      background: white;
+      padding: 20px;
+      border-radius: 10px;
+      box-shadow: 0 0 5px rgba(0,0,0,0.1);
+    }
+  </style>
+</head>
+<body>
+  <h1>📊 Dashboard Operacional</h1>
+
+  <div class="kpi-container">
+    <div class="kpi">
+      <h2 id="embarques">...</h2>
+      <p>Embarques</p>
+    </div>
+    <div class="kpi">
+      <h2 id="peso">...</h2>
+      <p>Peso Total (t)</p>
+    </div>
+    <div class="kpi">
+      <h2 id="navios">...</h2>
+      <p>Navios Ativos</p>
+    </div>
+  </div>
+
+  <canvas id="grafico" height="100"></canvas>
+
+  <script>
+    async function carregarDashboard() {
+      const res = await fetch('http://localhost:3000/relatorio/dashboard');
+      const data = await res.json();
+
+      // KPIs
+      document.getElementById('embarques').textContent = data.kpis.total_embarques || 0;
+      document.getElementById('peso').textContent = (data.kpis.peso_total || 0).toLocaleString('pt-BR');
+      document.getElementById('navios').textContent = data.kpis.navios_ativos || 0;
+
+      // Gráfico
+      const ctx = document.getElementById('grafico').getContext('2d');
+      new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: data.produtos.map(p => p.descricao),
+          datasets: [{
+            label: 'Toneladas',
+            data: data.produtos.map(p => p.peso),
+            backgroundColor: ['#3498db', '#2ecc71', '#f39c12', '#9b59b6', '#e74c3c']
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: {
+            legend: { display: false },
+            title: { display: true, text: 'Top Produtos Embarcados' }
+          }
+        }
+      });
+    }
+
+    carregarDashboard();
+  </script>
+</body>
+</html>

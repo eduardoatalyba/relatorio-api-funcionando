@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8" />
+  <title>Relatório</title>
+  <script src="https://cdn.jsdelivr.net/npm/vue@2"></script>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    th, td { border: 1px solid #ccc; padding: 8px; }
+    th { background-color: #f0f0f0; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <h1>Relatório de Serviço de Embarque / Desembarque</h1>
+
+    <div>
+      <label>Data De: <input v-model="dataDe" type="datetime-local" /></label>
+      <label>Data Até: <input v-model="dataAte" type="datetime-local" /></label>
+      <label>Navio:
+        <select v-model="viagem">
+          <option disabled value="">Selecione um navio</option>
+          <option v-for="navio in navios" :key="navio.id" :value="navio.id">
+            {{ navio.nome }}
+          </option>
+        </select>
+      </label>
+      <button @click="buscar">Buscar</button>
+    </div>
+
+    <p v-if="erro" style="color: red;">{{ erro }}</p>
+    <p v-if="loading">Carregando...</p>
+
+    <table v-if="relatorio.length">
+      <thead>
+        <tr>
+          <th v-for="(val, key) in relatorio[0]" :key="key">{{ key }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="(linha, i) in relatorio" :key="i">
+          <td v-for="(val, key) in linha" :key="key">{{ val }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <script>
+    new Vue({
+      el: '#app',
+      data: {
+        dataDe: '',
+        dataAte: '',
+        viagem: '',
+        navios: [],       // <- ESSENCIAL
+        relatorio: [],
+        loading: false,
+        erro: ''
+      },
+      created() {
+        this.buscarNavios();
+      },
+      methods: {
+        async buscarNavios() {
+          try {
+            const res = await fetch('http://localhost:3000/relatorio/navios');
+            this.navios = await res.json();
+          } catch (err) {
+            console.error('Erro ao carregar navios:', err);
+          }
+        },
+        async buscar() {
+          this.loading = true;
+          this.erro = '';
+          try {
+            const url = new URL('http://localhost:3000/relatorio/embarque');
+            if (this.dataDe) url.searchParams.append('dataDe', this.dataDe);
+            if (this.dataAte) url.searchParams.append('dataAte', this.dataAte);
+            if (this.viagem) url.searchParams.append('viagem', this.viagem);
+            const res = await fetch(url);
+            if (!res.ok) throw new Error('Erro ao buscar');
+            const data = await res.json();
+            this.relatorio = data;
+          } catch (err) {
+            this.erro = 'Erro ao buscar relatório';
+            console.error(err);
+          }
+          this.loading = false;
+        }
+      }
+    });
+  </script>
+</body>
+</html>

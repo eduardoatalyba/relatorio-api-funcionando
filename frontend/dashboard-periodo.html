@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Dashboard por Período (Local)</title>
+  <script src="https://cdn.jsdelivr.net/npm/vue@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; }
+    label { display: block; margin: 10px 0 5px; }
+    select, input[type="date"] { padding: 6px; margin-bottom: 10px; }
+    .cards { display: flex; gap: 20px; margin-top: 20px; }
+    .card {
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      padding: 15px;
+      width: 200px;
+      box-shadow: 1px 1px 5px rgba(0,0,0,0.1);
+    }
+    .card h3 { margin: 0 0 10px; font-size: 18px; }
+    .card p { font-size: 24px; font-weight: bold; }
+    .table-porao {
+      border-collapse: collapse;
+      width: 100%;
+      margin-top: 20px;
+    }
+    .table-porao th,
+    .table-porao td {
+      border: 1px solid #ccc;
+      padding: 8px;
+      text-align: left;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <h1>Dashboard por Período</h1>
+
+    <label for="navio">Navio/Viagem:</label>
+    <select v-model="viagem">
+      <option disabled value="">Selecione...</option>
+      <option v-for="n in navios" :value="n.id">{{ n.nome }}</option>
+    </select>
+
+    <label for="periodo">Período:</label>
+    <select v-model="periodo">
+      <option disabled value="">Selecione...</option>
+      <option value="P1">P1 (07:00 - 13:00)</option>
+      <option value="P2">P2 (13:00 - 19:00)</option>
+      <option value="P3">P3 (19:00 - 01:00)</option>
+      <option value="P4">P4 (01:00 - 07:00)</option>
+    </select>
+
+    <label for="data">Data:</label>
+    <input type="date" v-model="data">
+
+    <button :disabled="loading" @click="buscarDashboard">
+      {{ loading ? 'Carregando…' : 'Buscar' }}
+    </button>
+
+    <div v-if="resultado" class="cards">
+      <div class="card">
+        <h3>Tráfegos</h3>
+        <p>{{ resultado.trafegos }}</p>
+      </div>
+      <div class="card">
+        <h3>Quantidade</h3>
+        <p>{{ resultado.quantidade }}</p>
+      </div>
+      <div class="card">
+        <h3>Peso</h3>
+        <p>{{ resultado.peso }}</p>
+      </div>
+    </div>
+
+    <!-- Detalhe por Porão -->
+    <div v-if="resultado && resultado.poroes.length">
+      <h2>Detalhe por Porão</h2>
+      <table class="table-porao">
+        <thead>
+          <tr>
+            <th>Porão</th>
+            <th>Quantidade</th>
+            <th>Peso</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="p in resultado.poroes" :key="p.porao">
+            <td>{{ p.porao }}</td>
+            <td>{{ p.quantidade }}</td>
+            <td>{{ p.peso }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    new Vue({
+      el: '#app',
+      data: {
+        navios: [],
+        viagem: '',
+        periodo: '',
+        data: '',
+        loading: false,
+        resultado: null
+      },
+      created() {
+        axios.get('http://localhost:3000/relatorio/navios')
+          .then(res => this.navios = res.data)
+          .catch(err => console.error('Erro ao carregar navios:', err));
+      },
+      methods: {
+        buscarDashboard() {
+          if (!this.viagem || !this.periodo || !this.data) {
+            alert('Preencha todos os campos');
+            return;
+          }
+          this.loading = true;
+          axios.get('http://localhost:3000/relatorio/dashboard-periodo', {
+            params: {
+              data: this.data,
+              viagem: this.viagem,
+              periodo: this.periodo
+            }
+          })
+          .then(res => {
+            this.resultado = res.data;
+          })
+          .catch(err => console.error('Erro ao buscar dados:', err))
+          .finally(() => {
+            this.loading = false;
+          });
+        }
+      }
+    });
+  </script>
+</body>
+</html>
