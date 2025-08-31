@@ -37,6 +37,7 @@ const relatorioServicoEmbarque = {
         processo_container_mercadoria.quantidade - processo_container_mercadoria.disponivel AS "Loaded",
         processo_container_mercadoria.disponivel AS balance,
         processo_container_mercadoria.peso_bruto AS "Total GrossWeight",
+        processo_container_mercadoria.peso_liquido AS "Total NetWeight",
         (processo_container_mercadoria.peso_bruto / NULLIF(processo_container_mercadoria.quantidade, 0)) * processo_ordem_servico_item.quantidade AS "GrossWeight In Period",
         '' AS "GrossWeight Loaded",
         '' AS "GrossWeight balance",

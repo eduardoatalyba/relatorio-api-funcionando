@@ -103,104 +103,12 @@
   <div id="app">
     <h1>Dashboard por Período - teste</h1>
 
-    <label for="navio">Navio/Viagem:</label>
-    <select v-model="viagem">
-      <option disabled value="">Selecione...</option>
-      <option v-for="n in navios" :key="n.id" :value="n.id">{{ n.nome }}</option>
-    </select>
-
-    <label for="periodo">Período:</label>
-    <select v-model="periodo">
-      <option disabled value="">Selecione...</option>
-      <option value="P1">P1 (07:00 - 13:00)</option>
-      <option value="P2">P2 (13:00 - 19:00)</option>
-      <option value="P3">P3 (19:00 - 01:00)</option>
-      <option value="P4">P4 (01:00 - 07:00)</option>
-    </select>
-
-    <label for="data">Data:</label>
-    <input type="date" v-model="data">
-
-    <button :disabled="loading" @click="buscarDashboard">
-      {{ loading ? 'Carregando…' : 'Buscar' }}
-    </button>
 
     <p v-if="erro" style="color:#c00; margin-top:10px;">Erro: {{ erro }}</p>
     <p v-if="resultado.janela.dataInicio" style="margin:10px 0;">
       <b>Janela:</b> {{ resultado.janela.dataInicio }} → {{ resultado.janela.dataFim }}
     </p>
 
-    <!-- Cards: atual / anterior / variação -->
-    <div class="cards" v-if="!loading && !erro">
-      <div class="card">
-        <h3>Atual — Tráfegos</h3>
-        <p>{{ resultado.atual.trafegos }}</p>
-      </div>
-      <div class="card">
-        <h3>Atual — Quantidade</h3>
-        <p>{{ resultado.atual.quantidade }}</p>
-      </div>
-      <div class="card">
-        <h3>Atual — Peso</h3>
-        <p>{{ resultado.atual.peso }}</p>
-      </div>
-
-      <div class="card">
-        <h3>Anterior — Tráfegos</h3>
-        <p>{{ resultado.anterior.trafegos }}</p>
-      </div>
-      <div class="card">
-        <h3>Anterior — Quantidade</h3>
-        <p>{{ resultado.anterior.quantidade }}</p>
-      </div>
-      <div class="card">
-        <h3>Anterior — Peso</h3>
-        <p>{{ resultado.anterior.peso }}</p>
-      </div>
-
-      <div class="card">
-        <h3>Variação — Tráfegos</h3>
-        <p>{{ resultado.variacao.trafegos }}</p>
-      </div>
-      <div class="card">
-        <h3>Variação — Quantidade</h3>
-        <p>{{ resultado.variacao.quantidade }}</p>
-      </div>
-      <div class="card">
-        <h3>Variação — Peso</h3>
-        <p>{{ resultado.variacao.peso }}</p>
-      </div>
-    </div>
-
-    <!-- Detalhe por Porão (Atual) -->
-    <div class="section" v-if="(resultado.atual.poroes || []).length">
-      <h2>Detalhe por Porão — Atual</h2>
-      <table class="table-porao">
-        <thead>
-          <tr><th>Porão</th><th>Quantidade</th><th>Peso</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="p in (resultado.atual.poroes || [])" :key="'a-'+p.porao">
-            <td>{{ p.porao }}</td><td>{{ p.quantidade }}</td><td>{{ p.peso }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-
-    <!-- Detalhe por Porão (Anterior) -->
-    <div class="section" v-if="(resultado.anterior.poroes || []).length">
-      <h2>Detalhe por Porão — Anterior</h2>
-      <table class="table-porao">
-        <thead>
-          <tr><th>Porão</th><th>Quantidade</th><th>Peso</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="p in (resultado.anterior.poroes || [])" :key="'b-'+p.porao">
-            <td>{{ p.porao }}</td><td>{{ p.quantidade }}</td><td>{{ p.peso }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
 
   
 
@@ -213,7 +121,9 @@
     <button id="btnPdf"  class="btn secondary">⬇️ Exportar PDF</button>
     <button id="btnWhatsWeb" class="btn">🟢 WhatsApp Web (com print)</button>
     <button id="btnWhatsMobile" class="btn">📱 WhatsApp (celular)</button>
-    <div id="fileName" class="muted">Nenhum arquivo selecionado</div>
+    <button :disabled="loading" @click="buscarDashboard">
+      {{ loading ? 'Carregando…' : 'Buscar' }}
+    </button>
     <div id="status" class="muted"></div>
   </div>
         <!-- Porões (qtd.) -->
