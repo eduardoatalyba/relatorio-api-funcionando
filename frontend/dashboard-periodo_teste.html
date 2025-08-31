@@ -46,7 +46,7 @@
       border:1px solid var(--linha);background:var(--bg);border-radius:12px;padding:10px 12px
     }
     .brand{display:flex;align-items:center;gap:10px;flex:0 0 260px;min-width:220px}
-    .brand img{height:42px}
+    .brand img{height:75px}
     .brand h1{margin:0;font-size:22px;letter-spacing:.3px;color:#0b2e57}
     .brand .sub{margin-top:-2px;font-size:11px;color:#6b7a90}
 
@@ -216,18 +216,21 @@
     <div id="fileName" class="muted">Nenhum arquivo selecionado</div>
     <div id="status" class="muted"></div>
   </div>
-
+        <!-- Porões (qtd.) -->
+        <div class="chip">
+          <div class="k">Porões (qtd.)</div>
+          <div class="v">
+            <input id="inpHolds" type="number" min="1" max="30" placeholder="ex.: 7">
+          </div>
+        </div>
   <!-- ===== ÁREA DO RELATÓRIO (para print/PDF) ===== -->
   <div id="report">
 
     <!-- Cabeçalho -->
     <section class="header">
       <div class="brand">
-        <img src="logo-seaport.png" alt="SEAPORT">
-        <div>
-          <h1>SEAPORT</h1>
-          <div class="sub">OPERAÇÕES PORTUÁRIAS</div>
-        </div>
+        <img src="./img/Seaport (1).png" alt="SEAPORT">
+
       </div>
 
       <div class="filters">
@@ -269,13 +272,7 @@
           </select></div>
         </div>
 
-        <!-- Porões (qtd.) -->
-        <div class="chip">
-          <div class="k">Porões (qtd.)</div>
-          <div class="v">
-            <input id="inpHolds" type="number" min="1" max="30" placeholder="ex.: 7">
-          </div>
-        </div>
+
       </div>
     </section>
 
@@ -347,87 +344,308 @@
 </div>
 </div> 
 
-  <script>
-    new Vue({
-      el: '#app',
-      data: {
-        navios: [],
-        viagem: '',
-        periodo: '',
-        data: '',
-        loading: false,
-        erro: null,
-        // estado inicial seguro, compatível com o backend
-        resultado: {
-          atual:    { trafegos:0, quantidade:0, peso:0, poroes:[] },
-          anterior: { trafegos:0, quantidade:0, peso:0, poroes:[] },
-          variacao: { trafegos:0, quantidade:0, peso:0 },
-          janela:   { dataInicio:'', dataFim:'' }
-        }
-      },
-      created() {
-        axios.get('http://localhost:3000/relatorio/navios')
-          .then(res => this.navios = Array.isArray(res.data) ? res.data : [])
-          .catch(err => console.error('Erro ao carregar navios:', err));
-      },
-      created_date() {
-        axios.get('http://localhost:3000/relatorio/viagem/:id/datas')
-          .then(res => this.datesid = Array.isArray(res.data) ? res.data : [])
-          .catch(err => console.error('Erro ao carregar datas:', err));
-      },
-      methods: {
-        async buscarDashboard() {
-          if (!this.viagem || !this.periodo || !this.data) {
-            alert('Preencha todos os campos');
-            return;
-          }
-          this.loading = true;
-          this.erro = null;
+<script>
+new Vue({
+  el: '#app',
+  data: {
+    navios: [],
+    viagem: '',
+    periodo: '',
+    data: '',
+    loading: false,
+    erro: null,
 
-          try {
-            const { data, viagem, periodo } = this;
-            const res = await axios.get('http://localhost:3000/relatorio/dashboard-periodo-teste', {
-              params: { data, viagem, periodo },
-              headers: { 'Accept': 'application/json' }
-            });
+    // Plano TOTAL (input lateral #planTotal)
+    planTotal: 0,
 
-            this.resultado = this.normalizeResumo(res.data);
-            console.log('Resumo normalizado:', this.resultado);
-          } catch (e) {
-            console.error('Erro ao buscar dados:', e);
-            this.erro = e?.response?.data?.error || e.message || 'Erro ao carregar';
-          } finally {
-            this.loading = false;
-          }
-        },
-        normalizeResumo(obj) {
-          const A = a => Array.isArray(a) ? a : [];
-          return {
-            atual: {
-              trafegos: Number(obj?.atual?.trafegos ?? 0),
-              quantidade: Number(obj?.atual?.quantidade ?? 0),
-              peso: Number(obj?.atual?.peso ?? 0),
-              poroes: A(obj?.atual?.poroes)
-            },
-            anterior: {
-              trafegos: Number(obj?.anterior?.trafegos ?? 0),
-              quantidade: Number(obj?.anterior?.quantidade ?? 0),
-              peso: Number(obj?.anterior?.peso ?? 0),
-              poroes: A(obj?.anterior?.poroes)
-            },
-            variacao: {
-              trafegos: Number(obj?.variacao?.trafegos ?? 0),
-              quantidade: Number(obj?.variacao?.quantidade ?? 0),
-              peso: Number(obj?.variacao?.peso ?? 0)
-            },
-            janela: {
-              dataInicio: obj?.janela?.dataInicio || '',
-              dataFim: obj?.janela?.dataFim || ''
-            }
-          };
-        }
+    // Plano por porão (linha "PLANO" na tabela de porões)
+    planHold: {},   // ex.: { '1': 1200, '2': 800 }
+
+    // Resumo vindo do backend
+    resultado: {
+      atual:    { trafegos:0, quantidade:0, peso:0, poroes:[] },
+      anterior: { trafegos:0, quantidade:0, peso:0, poroes:[] },
+      variacao: { trafegos:0, quantidade:0, peso:0 },
+      janela:   { dataInicio:'', dataFim:'' }
+    }
+  },
+
+  created() {
+    axios.get('http://localhost:3000/relatorio/navios')
+      .then(res => this.navios = Array.isArray(res.data) ? res.data : [])
+      .catch(err => console.error('Erro ao carregar navios:', err));
+  },
+
+  mounted() {
+    // Liga o input do PLANO TOTAL (lateral)
+    const el = document.getElementById('planTotal');
+    if (el) {
+      el.addEventListener('input', (e) => {
+        this.planTotal = this.parsePtBr(e.target.value);
+        this.updateSaldoGeral();
+      });
+    }
+    this.updateSaldoGeral();
+    this.rebuildHoldsTable(); // inicial
+  },
+
+  watch: {
+    // Quando mudar os dados do backend, rebuild da tabela
+    'resultado.atual.poroes':   { handler() { this.rebuildHoldsTable(); this.updateSaldoGeral(); }, deep: true },
+    'resultado.anterior.poroes':{ handler() { this.rebuildHoldsTable(); this.updateSaldoGeral(); }, deep: true },
+    planTotal() { this.updateSaldoGeral(); }
+  },
+
+  computed: {
+    // Lista de porões = união de atual e anterior
+    holds() {
+      const s = new Set();
+      (this.resultado?.atual?.poroes || []).forEach(p => p?.porao && s.add(String(p.porao)));
+      (this.resultado?.anterior?.poroes || []).forEach(p => p?.porao && s.add(String(p.porao)));
+      const arr = Array.from(s);
+      // ordena "natural": 1,2,10… ou por texto
+      return arr.sort((a,b) => {
+        const na = parseFloat(a), nb = parseFloat(b);
+        if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
+        return String(a).localeCompare(String(b), 'pt-BR', { numeric:true, sensitivity:'base' });
+      });
+    },
+    // Mapas hold -> peso (atual/anterior)
+    pesoAtualMap() {
+      const m = Object.create(null);
+      (this.resultado?.atual?.poroes || []).forEach(p => m[String(p.porao)] = Number(p.peso) || 0);
+      return m;
+    },
+    pesoAnteriorMap() {
+      const m = Object.create(null);
+      (this.resultado?.anterior?.poroes || []).forEach(p => m[String(p.porao)] = Number(p.peso) || 0);
+      return m;
+    }
+  },
+
+  methods: {
+    /* ===== helpers ===== */
+    fmt(n) {
+      const x = Number(n) || 0;
+      return x.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    },
+    parsePtBr(s) {
+      if (s == null) return 0;
+      const t = String(s).replace(/\./g, '').replace(',', '.');
+      const n = parseFloat(t);
+      return Number.isFinite(n) ? n : 0;
+    },
+
+    /* ===== backend ===== */
+    async buscarDashboard() {
+      if (!this.viagem || !this.periodo || !this.data) {
+        alert('Preencha todos os campos'); return;
       }
-    });
-  </script>
+      this.loading = true; this.erro = null;
+
+      try {
+        const res = await axios.get('http://localhost:3000/relatorio/dashboard-periodo-teste', {
+          params: { data: this.data, viagem: this.viagem, periodo: this.periodo },
+          headers: { 'Accept': 'application/json' },
+          timeout: 20000
+        });
+        this.resultado = this.normalizeResumo(res.data);
+      } catch (e) {
+        console.error('Erro ao buscar dados:', e);
+        this.erro = e?.response?.data?.error || e.message || 'Erro ao carregar';
+      } finally {
+        this.loading = false;
+        this.updateSaldoGeral();
+        this.rebuildHoldsTable();
+      }
+    },
+
+    normalizeResumo(obj) {
+      const A = a => Array.isArray(a) ? a : [];
+      return {
+        atual: {
+          trafegos:   Number(obj?.atual?.trafegos ?? 0),
+          quantidade: Number(obj?.atual?.quantidade ?? 0),
+          peso:       Number(obj?.atual?.peso ?? 0),
+          poroes:     A(obj?.atual?.poroes)
+        },
+        anterior: {
+          trafegos:   Number(obj?.anterior?.trafegos ?? 0),
+          quantidade: Number(obj?.anterior?.quantidade ?? 0),
+          peso:       Number(obj?.anterior?.peso ?? 0),
+          poroes:     A(obj?.anterior?.poroes)
+        },
+        variacao: {
+          trafegos:   Number(obj?.variacao?.trafegos ?? 0),
+          quantidade: Number(obj?.variacao?.quantidade ?? 0),
+          peso:       Number(obj?.variacao?.peso ?? 0)
+        },
+        janela: {
+          dataInicio: obj?.janela?.dataInicio || '',
+          dataFim:    obj?.janela?.dataFim || ''
+        }
+      };
+    },
+
+    /* ===== tabela de porões (colunas = porões) ===== */
+    rebuildHoldsTable() {
+      const hdr = document.getElementById('hdrPoroes');
+      const body = document.getElementById('bodyPoroes');
+      if (!hdr || !body) return;
+
+      // Cabeçalho
+      hdr.innerHTML = '<th class="th-azul" style="width:180px">PORÕES</th>';
+      this.holds.forEach(h => {
+        const th = document.createElement('th');
+        th.textContent = `#${h}`;
+        hdr.appendChild(th);
+      });
+
+      // Helper para criar uma linha genérica
+      const makeRow = (titulo) => {
+        const tr = document.createElement('tr');
+        const td0 = document.createElement('td');
+        td0.className = 'fixo';
+        td0.textContent = titulo;
+        tr.appendChild(td0);
+        return tr;
+      };
+
+      body.innerHTML = '';
+
+      // 1) PRODUTO (usa produto do "atual" e se não tiver, do "anterior")
+      let trProd = makeRow('PRODUTO (MT)');
+      this.holds.forEach(h => {
+        const td = document.createElement('td');
+        const prodAtual = (this.resultado?.atual?.poroes || []).find(x => String(x.porao) === String(h))?.produto;
+        const prodAnt   = (this.resultado?.anterior?.poroes || []).find(x => String(x.porao) === String(h))?.produto;
+        td.textContent = prodAtual || prodAnt || '—';
+        trProd.appendChild(td);
+      });
+      body.appendChild(trProd);
+
+      // 2) PLANO (inputs por porão)
+      let trPlan = makeRow('PLANO (MT)');
+      this.holds.forEach(h => {
+        const td = document.createElement('td');
+        const inp = document.createElement('input');
+        inp.className = 'masked plan-input';
+        inp.inputMode = 'decimal';
+        inp.placeholder = '0,0';
+        const val = Number(this.planHold[h]) || 0;
+        if (val) inp.value = this.fmt(val);
+
+        inp.addEventListener('input', (ev) => {
+          const num = this.parsePtBr(ev.target.value);
+          this.$set(this.planHold, h, num);
+          this.updateHoldRowCells();   // atualiza SALDO e ACUMULADO exibidos
+          this.updateSaldoGeral();     // atualiza saldo geral lateral
+        });
+        inp.addEventListener('change', (ev) => {
+          // Reformatar no blur
+          const num = this.parsePtBr(ev.target.value);
+          ev.target.value = num ? this.fmt(num) : '';
+        });
+
+        td.appendChild(inp);
+        trPlan.appendChild(td);
+      });
+      body.appendChild(trPlan);
+
+      // 3) ÚLTIMO PERÍODO (usando "anterior" conforme seu painel)
+      let trUlt = makeRow('ÚLTIMO PERÍODO');
+      this.holds.forEach(h => {
+        const td = document.createElement('td');
+        td.className = 'num';
+        td.dataset.role = 'ult';
+        td.dataset.hold = h;
+        const v = this.pesoAnteriorMap[h] || 0;
+        td.textContent = this.fmt(v);
+        trUlt.appendChild(td);
+      });
+      body.appendChild(trUlt);
+
+      // 4) PERÍODO ATUAL
+      let trPer = makeRow('PERÍODO ATUAL');
+      this.holds.forEach(h => {
+        const td = document.createElement('td');
+        td.className = 'num';
+        td.dataset.role = 'per';
+        td.dataset.hold = h;
+        const v = this.pesoAtualMap[h] || 0;
+        td.textContent = this.fmt(v);
+        trPer.appendChild(td);
+      });
+      body.appendChild(trPer);
+
+      // 5) ACUMULADO = anterior + atual
+      let trAcu = makeRow('ACUMULADO');
+      this.holds.forEach(h => {
+        const td = document.createElement('td');
+        td.className = 'num';
+        td.dataset.role = 'acu';
+        td.dataset.hold = h;
+        const v = (this.pesoAnteriorMap[h] || 0) + (this.pesoAtualMap[h] || 0);
+        td.textContent = this.fmt(v);
+        trAcu.appendChild(td);
+      });
+      body.appendChild(trAcu);
+
+      // 6) SALDO = plano - acumulado
+      let trSal = makeRow('SALDO');
+      this.holds.forEach(h => {
+        const td = document.createElement('td');
+        td.className = 'num';
+        td.dataset.role = 'sal';
+        td.dataset.hold = h;
+        const acu = (this.pesoAnteriorMap[h] || 0) + (this.pesoAtualMap[h] || 0);
+        const pla = this.planHold[h] || 0;
+        td.textContent = this.fmt(pla - acu);
+        trSal.appendChild(td);
+      });
+      body.appendChild(trSal);
+    },
+
+    // Atualiza apenas as células dependentes de plano/valores
+    updateHoldRowCells() {
+      const body = document.getElementById('bodyPoroes');
+      if (!body) return;
+
+      // Recalcula ACUMULADO e SALDO por porão
+      this.holds.forEach(h => {
+        const acu = (this.pesoAnteriorMap[h] || 0) + (this.pesoAtualMap[h] || 0);
+        const pla = this.planHold[h] || 0;
+
+        const tdAcu = body.querySelector(`td[data-role="acu"][data-hold="${CSS.escape(h)}"]`);
+        const tdSal = body.querySelector(`td[data-role="sal"][data-hold="${CSS.escape(h)}"]`);
+        if (tdAcu) tdAcu.textContent = this.fmt(acu);
+        if (tdSal) tdSal.textContent = this.fmt(pla - acu);
+      });
+    },
+
+    /* ===== totais laterais ===== */
+    updateSaldoGeral() {
+      const elSaldo = document.getElementById('saldoTotal');
+      const elUlt = document.getElementById('ultimoPeriodo');
+      const elPer = document.getElementById('periodoAtual');
+      const elAcu = document.getElementById('acumuladoTotal');
+      const elTotPeriodo = document.getElementById('totalPeriodo');
+
+      const atual = Number(this.resultado?.atual?.peso) || 0;
+      const anterior = Number(this.resultado?.anterior?.peso) || 0;
+      const acumulado = anterior + atual;
+      const saldo = (Number(this.planTotal) || 0) - acumulado;
+
+      if (elSaldo)       elSaldo.textContent = this.fmt(saldo);
+      if (elUlt)         elUlt.textContent   = this.fmt(anterior);
+      if (elPer)         elPer.textContent   = this.fmt(atual);
+      if (elAcu)         elAcu.textContent   = this.fmt(acumulado);
+      if (elTotPeriodo)  elTotPeriodo.textContent = this.fmt(atual);
+    }
+  }
+});
+</script>
+
+
 </body>
 </html>

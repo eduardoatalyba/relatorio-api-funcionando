@@ -118,36 +118,37 @@ router.get('/dashboard-periodo-teste', async (req, res) => {
     return res.status(400).json({ error: 'Parâmetros ausentes' });
   }
 
-  // P1..P4
   const periodos = {
     P1: { inicio: '07:00:00', fim: '13:00:00' },
     P2: { inicio: '13:00:00', fim: '19:00:00' },
-    P3: { inicio: '19:00:00', fim: '01:00:00' }, // cruza meia-noite
-    P4: { inicio: '01:00:00', fim: '07:00:00' }  // madrugada do dia seguinte
+    P3: { inicio: '19:00:00', fim: '01:00:00' },
+    P4: { inicio: '01:00:00', fim: '07:00:00' }
   };
   if (!periodos[periodo]) {
     return res.status(400).json({ error: 'Período inválido (use P1..P4)' });
   }
 
-  // Helpers (sem mexer em timezone/UTC)
   const pad2 = (n) => String(n).padStart(2, '0');
   function addDaysLocal(yyyyMMdd, days) {
     const [Y, M, D] = yyyyMMdd.split('-').map(Number);
-    const d = new Date(Y, M - 1, D); // local time
+    const d = new Date(Y, M - 1, D);
     d.setDate(d.getDate() + days);
     return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   }
   function minusOneSecond(ts) {
-    // ts: "YYYY-MM-DD HH:mm:ss"
-    const [d, hms] = ts.split(' ');
-    const [Y, M, D] = d.split('-').map(Number);
-    const [hh, mm, ss] = hms.split(':').map(Number);
-    const dt = new Date(Y, M - 1, D, hh, mm, ss);
-    dt.setSeconds(dt.getSeconds() - 1);
-    return `${dt.getFullYear()}-${pad2(dt.getMonth()+1)}-${pad2(dt.getDate())} ${pad2(dt.getHours())}:${pad2(dt.getMinutes())}:${pad2(dt.getSeconds())}`;
+    try {
+      const [d, hms] = ts.split(' ');
+      const [Y, M, D] = d.split('-').map(Number);
+      const [hh, mm, ss] = hms.split(':').map(Number);
+      const dt = new Date(Y, M - 1, D, hh, mm, ss);
+      dt.setSeconds(dt.getSeconds() - 1);
+      return `${dt.getFullYear()}-${pad2(dt.getMonth()+1)}-${pad2(dt.getDate())} ${pad2(dt.getHours())}:${pad2(dt.getMinutes())}:${pad2(dt.getSeconds())}`;
+    } catch (e) {
+      console.error('minusOneSecond falhou para', ts, e);
+      return ts; // fallback
+    }
   }
 
-  // Monta janela do período atual
   const { inicio, fim } = periodos[periodo];
   let dataInicio, dataFim;
   if (periodo === 'P3') {
@@ -163,67 +164,79 @@ router.get('/dashboard-periodo-teste', async (req, res) => {
   }
 
   const viagemId = parseInt(viagem, 10);
-
-  // Timeout simples
   const waitTimeout = (ms, label) =>
     new Promise((_, rej) => setTimeout(() => rej(new Error(`Timeout ${label} (${ms}ms)`)), ms));
 
-  // Agregador
-  const toNum = (x) => (Number.isFinite(parseFloat(x)) ? parseFloat(x) : 0);
+  // ===== agregador (com produto por porão) =====
+  const toNum = (x) => {
+    const v = parseFloat(x);
+    return Number.isFinite(v) ? v : 0;
+  };
+
   function agrega(linhas, campos = { qtd: 'In Period', peso: 'GrossWeight In Period' }) {
-    const trafegos = new Set();
-    let quantidade = 0;
-    let peso = 0;
-    const poroesMap = Object.create(null);
+    try {
+      const list = Array.isArray(linhas) ? linhas : [];
+      const trafegos = new Set();
+      let quantidade = 0;
+      let peso = 0;
+      const poroesMap = Object.create(null);
 
-    for (const it of linhas) {
-      if (it['Trafego Protocolo']) trafegos.add(it['Trafego Protocolo']);
-      const q = toNum(it[campos.qtd]);
-      const p = toNum(it[campos.peso]);
+      for (const it of list) {
+        if (it && it['Trafego Protocolo']) trafegos.add(it['Trafego Protocolo']);
+        const q = toNum(it?.[campos.qtd]);
+        const p = toNum(it?.[campos.peso]);
 
-      const porao = it['Porão'] || it.porao || '—';
-      if (!poroesMap[porao]) poroesMap[porao] = { quantidade: 0, peso: 0 };
-      poroesMap[porao].quantidade += q;
-      poroesMap[porao].peso += p;
+        const porao = it?.['Porão'] || it?.porao || '—';
+        if (!poroesMap[porao]) poroesMap[porao] = { quantidade: 0, peso: 0, produtos: Object.create(null) };
+        poroesMap[porao].quantidade += q;
+        poroesMap[porao].peso += p;
 
-      quantidade += q;
-      peso += p;
+        // nome da mercadoria: pode vir como "Commodity" (se quoted) ou "commodity" (pg downcase)
+        const prod = it?.Commodity || it?.commodity || null;
+        if (prod) {
+          poroesMap[porao].produtos[prod] = (poroesMap[porao].produtos[prod] || 0) + p;
+        }
+
+        quantidade += q;
+        peso += p;
+      }
+
+      const poroes = Object.entries(poroesMap).map(([porao, v]) => {
+        let produto = '—';
+        if (v.produtos && Object.keys(v.produtos).length) {
+          produto = Object.entries(v.produtos).sort((a, b) => b[1] - a[1])[0][0];
+        }
+        return { porao, produto, quantidade: v.quantidade, peso: Number(v.peso.toFixed(2)) };
+      });
+
+      return {
+        trafegos: trafegos.size,
+        quantidade,
+        peso: Number(peso.toFixed(2)),
+        poroes,
+      };
+    } catch (e) {
+      console.error('agrega() falhou:', e);
+      return { trafegos: 0, quantidade: 0, peso: 0, poroes: [] };
     }
-
-    const poroes = Object.entries(poroesMap).map(([porao, v]) => ({
-      porao,
-      quantidade: v.quantidade,
-      peso: Number(v.peso.toFixed(2)),
-    }));
-
-    return {
-      trafegos: trafegos.size,
-      quantidade,
-      peso: Number(peso.toFixed(2)),
-      poroes,
-    };
   }
 
+  // ===== execução =====
   try {
-    // Filtros
     const filtrosAtual = {
       dataDe: dataInicio,
       dataAte: dataFim,
       viagem: viagemId,
-      periodo // remova se o serviço não usa
+      periodo
     };
 
-    // Anteriores: mesma viagem, do início (global/viagem) até UM SEGUNDO antes do início do período atual
-    // -> evita overlap se o buscar() usa <= dataAte
-    const DATA_MIN = '2000-01-01 00:00:00'; // ideal: início real da viagem
+    const DATA_MIN = '2000-01-01 00:00:00';
     const filtrosAnterior = {
       dataDe: DATA_MIN,
       dataAte: minusOneSecond(dataInicio),
       viagem: viagemId
-      // não passar 'periodo' aqui; queremos somar todo o passado
     };
 
-    // Execuções com timeout + fallback
     console.time('buscar_atual');
     let dadosAtual = [];
     try {
@@ -232,7 +245,7 @@ router.get('/dashboard-periodo-teste', async (req, res) => {
         waitTimeout(20000, 'buscar(atual)')
       ]);
     } catch (e) {
-      console.error('Falha em buscar(atual):', e.message);
+      console.error('Falha em buscar(atual):', e?.message || e);
       dadosAtual = [];
     } finally {
       console.timeEnd('buscar_atual');
@@ -243,72 +256,70 @@ router.get('/dashboard-periodo-teste', async (req, res) => {
     try {
       dadosAnterior = await Promise.race([
         relatorioServicoEmbarque.buscar(filtrosAnterior),
-        waitTimeout(10000, 'buscar(anterior)')
+        waitTimeout(15000, 'buscar(anterior)')
       ]);
       if (!Array.isArray(dadosAnterior)) dadosAnterior = [];
     } catch (e) {
-      console.warn('Anterior falhou/timeout:', e.message);
+      console.warn('Anterior falhou/timeout:', e?.message || e);
       dadosAnterior = [];
     } finally {
       console.timeEnd('buscar_anterior');
     }
 
-    console.log(
-      'dashboard-periodo-teste | janela:',
-      { dataInicio, dataFim, periodo },
+    console.log('dashboard-periodo-teste | janela:', { dataInicio, dataFim, periodo },
       '| atual:', Array.isArray(dadosAtual) ? dadosAtual.length : 0,
-      '| anterior:', dadosAnterior.length
-    );
+      '| anterior:', dadosAnterior.length);
 
-    // Agregações
-    const atual = agrega(dadosAtual, {
-      qtd: 'In Period',
-      peso: 'GrossWeight In Period',
-    });
+    // debug rápido: ver colunas disponíveis
+    if (dadosAtual?.[0]) console.log('amostra ATUAL keys:', Object.keys(dadosAtual[0]));
+    if (dadosAnterior?.[0]) console.log('amostra ANTERIOR keys:', Object.keys(dadosAnterior[0]));
 
-    // Usa campos "Before Period" se existirem no dataset anterior
+    const atual = agrega(dadosAtual, { qtd: 'In Period', peso: 'GrossWeight In Period' });
+
     const anteriorTemBefore =
       dadosAnterior.length > 0 &&
-      (('Before Period' in dadosAnterior[0]) || ('GrossWeight Before Period' in dadosAnterior[0]));
+      (('Before Period' in (dadosAnterior[0] || {})) || ('GrossWeight Before Period' in (dadosAnterior[0] || {})));
 
     const anterior = agrega(dadosAnterior, {
       qtd: anteriorTemBefore ? 'Before Period' : 'In Period',
       peso: anteriorTemBefore ? 'GrossWeight Before Period' : 'GrossWeight In Period',
     });
 
-    // União de porões (preenche zeros onde faltar)
     const todosPoroes = new Set([
-      ...atual.poroes.map(p => p.porao),
-      ...anterior.poroes.map(p => p.porao),
+      ...(atual.poroes || []).map(p => String(p.porao)),
+      ...(anterior.poroes || []).map(p => String(p.porao)),
     ]);
-    const idx = (arr) => Object.fromEntries(arr.map(x => [String(x.porao), x]));
+    const idx = (arr) => Object.fromEntries((arr || []).map(x => [String(x.porao), x]));
     const mA = idx(atual.poroes);
     const mB = idx(anterior.poroes);
 
     const poroesAtual = [];
     const poroesAnterior = [];
     for (const porao of todosPoroes) {
-      poroesAtual.push(mA[porao] || { porao, quantidade: 0, peso: 0 });
-      poroesAnterior.push(mB[porao] || { porao, quantidade: 0, peso: 0 });
+      const a = mA[porao] || { porao, produto: '—', quantidade: 0, peso: 0 };
+      const b = mB[porao] || { porao, produto: '—', quantidade: 0, peso: 0 };
+      poroesAtual.push(a);
+      poroesAnterior.push(b);
     }
 
     const resumo = {
       atual: { ...atual, poroes: poroesAtual },
       anterior: { ...anterior, poroes: poroesAnterior },
       variacao: {
-        trafegos: atual.trafegos - anterior.trafegos,
-        quantidade: atual.quantidade - anterior.quantidade,
-        peso: Number((atual.peso - anterior.peso).toFixed(2)),
+        trafegos: (atual.trafegos || 0) - (anterior.trafegos || 0),
+        quantidade: (atual.quantidade || 0) - (anterior.quantidade || 0),
+        peso: Number(((atual.peso || 0) - (anterior.peso || 0)).toFixed(2)),
       },
       janela: { dataInicio, dataFim }
     };
 
     return res.json(resumo);
   } catch (error) {
-    console.error('Erro ao calcular dashboard por período:', error);
+    console.error('Erro ao calcular dashboard por período (bloco externo):', error);
     return res.status(500).json({ error: 'Erro ao calcular dashboard por período' });
   }
 });
+
 
 // Rota: Datas com ordens de serviço para uma viagem (para dropdown)
 
